@@ -1,0 +1,8 @@
+{
+  "name": "HomeFix Dhaka",
+  "description": "Trusted home appliance and repair experts across Dhaka. Browse verified technicians and repair shops, compare upfront BDT pricing and reviews, and book reliable home services.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

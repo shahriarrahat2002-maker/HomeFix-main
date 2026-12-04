@@ -1,0 +1,362 @@
+# HomeFix Dhaka: Full Build Blueprint for Google AI Studio
+
+*Working name: HomeFix (change it anytime). A directory-style website plus web app with Customer, Technician, Shop and Admin dashboards, for home appliance and home repair services in Dhaka.*
+
+## 0. Read this first: what AI Studio can and cannot do
+
+- AI Studio Build mode is very good at generating a polished React front end from prompts, and it can connect Firebase (Auth, Firestore, Storage). Its features change often, so check what Build mode offers today before you start.
+- **Recommended path (fastest): AI Studio + Firebase.** Login = Firebase Auth (phone OTP). Database = Firestore. Images = Firebase Storage. Server logic (dispatch timers, payments, notifications) = Cloud Functions, which needs the Blaze pay-as-you-go plan (the free quota is generous).
+- **Your-skills path (MERN):** use AI Studio to design the front end, export it to GitHub, then replace Firebase with your own Express + MongoDB + Redis + Socket.io backend from the earlier plan. The prompts below still work. Only Prompt 2 (data/auth) and Prompt 6 (dispatch) change.
+- **Auto-reassign is a server job.** Moving a request to the next technician after 60-90 seconds cannot run reliably in the browser. Mock it in the first prototype, but before real customers it must run on Cloud Functions/Cloud Tasks or a Node server with BullMQ.
+- **Payments:** bKash and Nagad need merchant approval. Prototype with Cash on Delivery and a mock 'Pay online' screen, then add a real gateway.
+- **Build in small steps.** Use the prompts in section 12 one at a time, test each, then continue. Do not paste one giant prompt: quality drops and bugs pile up.
+
+## 1. Product summary
+
+HomeFix is two things in one:
+
+1. **A public directory website** where anyone can browse services, service areas, technicians and shops, see ratings, prices and reviews, and read fix guides.
+2. **A booking web app** where customers request a service and the request goes to technicians as a new job.
+
+**Two ways to request**
+
+- **Direct booking:** the customer opens a technician's or shop's profile, picks a time and sends the request to that specific person. The technician sees it as a new request and accepts or declines.
+- **Instant dispatch:** the customer describes the problem without choosing anyone. The system offers the job to nearby, skilled, available technicians in waves. The first to accept gets it. If nobody accepts in time, it moves to the next wave, then to admin.
+
+**Four dashboards:** Customer, Technician, Shop (repair shop or company with several technicians) and Admin.
+
+## 2. Theme: Listora-inspired design
+
+I read the Listora page structure and copy. It is a directory template with this layout, mapped to HomeFix:
+
+| Listora section | HomeFix version |
+| --- | --- |
+| Nav: Explore, Categories, Locations, Guides, For Business, Add Listing | Find Experts, Services, Areas, Fix Guides, For Technicians and Shops, Join as Technician |
+| Hero: big headline, LIVE badge, '12K+ listings across 150+ cities', short intro | 'Trusted home repair experts across Dhaka', LIVE badge, '500+ verified technicians across 20+ areas' |
+| Search bar: Category + Location + Search, popular search chips | Service + Area + Search, chips: AC Repair, Fridge, Wifi, Plumbing |
+| Trust row: Curated, Verified and Trusted, Real Reviews, Always Updated | Verified Technicians, Upfront Pricing, Real Reviews, Service Warranty |
+| Explore by Category grid with listing counts | Services grid with technician counts |
+| Featured Listings cards: category tag, name, rating (count), price level, location, tagline | Featured technician/shop cards: specialty tag, name, rating (count), price level, area, one-line tagline |
+| Latest Guides cards: category, city, title, excerpt, read time, date | Fix Guides: 'How often to service your AC in Dhaka', 'Why your fridge is not cooling' |
+| Stats row: listings, users, cities, positive reviews | Jobs done, happy customers, areas covered, positive reviews |
+| CTA banner: Add Your Business | 'Are you a technician or shop? Join HomeFix' |
+| Footer: Explore / For Business / Company columns, newsletter, Privacy, Terms | Same columns, newsletter, Privacy, Terms |
+
+Listora also has these pages, which you should mirror: Explore (all listings with filters), Categories, Locations, Guides, Add Listing, Claim Listing, Pricing, About, Contact, FAQ, Privacy Policy, Terms of Service.
+
+**Important:** I only have the page text and structure, not the exact colors, fonts or spacing. For a close visual match, take screenshots of the Listora page and attach them in AI Studio with: 'Match this layout and visual style, but use my brand tokens.'
+
+**Brand tokens (my suggestion, change freely)**
+
+- Background: warm off-white `#FAF8F5`; cards: white; ink/text: `#14110F`; muted text: `#6B645E`
+- Primary (action): vivid orange `#F2542D`; secondary: deep green `#0F5132` (used for Verified badges and success); highlight: soft sand `#F3E9DC`; star color: `#F5A524`
+- Fonts: Plus Jakarta Sans (English headings/body) and Hind Siliguri (Bangla)
+- Shapes: 16-24px rounded cards, pill chips and buttons, soft shadows, generous whitespace, large photography of technicians at work
+- Components: sticky blurred navbar, rounded search bar, rating stars, Verified badge, price-level chips (৳, ৳৳, ৳৳৳), availability dot (green = online), skeleton loaders, toasts
+- Dark mode optional later
+
+## 3. Sitemap: every page
+
+**Public website**
+
+- Home, Explore Experts (filters: service, area, rating, price, availability, verified, shop/individual, sort), Services (all), Service detail (description, price list, FAQs, technicians), Areas (all Dhaka areas), Area detail, Technician profile, Shop profile, Fix Guides (list and article), Pricing/Rate card, How it works, About, Contact, FAQ, Join as Technician, Register a Shop, Claim a Profile, Privacy Policy, Terms, Refund and Warranty Policy, 404
+
+**Auth**
+
+- Login (phone OTP), Register (choose role), Verify OTP, Forgot/Change phone, Onboarding wizards per role
+
+**Customer dashboard** `/dashboard/customer`
+
+- Overview, Book a Service (wizard), My Requests (live status), Request detail with timeline/chat/call, Saved Technicians, Addresses, Payments and Invoices, Wallet and Credits, Coupons and Referrals, My Appliances (home health card), Service Plans (AMC), Warranty Claims, Reviews I Gave, Notifications, Support Tickets, Settings (profile, language, calendar connection, notification preferences)
+
+**Technician dashboard** `/dashboard/technician`
+
+- Overview (earnings today, jobs, rating, acceptance rate), Online/Offline toggle, New Requests (accept/decline with countdown), Active Job (navigation, status steps, OTP start/finish, photos, quote builder), Schedule (calendar), Job History, Earnings and Payouts, Wallet, Reviews, Profile and Portfolio, Services and Pricing, Service Areas, Documents and Verification status, Training and Badges, Shop Membership (if joined a shop), Notifications, Support, Settings
+
+**Shop dashboard** `/dashboard/shop`
+
+- Overview, Shop Profile (public page editor), Staff/Technicians (invite, approve, suspend), Incoming Requests (assign to staff), Live Jobs board, Calendar, Services and Rate Card, Parts Inventory, Earnings, Commission and Payouts, Invoices, Reviews, Reports, Documents (trade license), Settings
+
+**Admin dashboard** `/dashboard/admin`
+
+- Overview (KPIs), Live Dispatch Board (map and list), Manual Assign, Bookings, Customers, Technicians, Shops, Verification Queue, Services and Pricing Manager, Areas Manager, Commission Settings, Payments and Refunds, Payouts, Coupons and Campaigns, Reviews Moderation, Disputes and Tickets, Warranty Claims, Fix Guides CMS, Banners/Homepage Content, Notifications Broadcast, Reports and Analytics, Audit Log, Roles and Staff Accounts, Platform Settings
+
+## 4. Roles and permissions
+
+| Capability | Customer | Technician | Shop owner | Admin |
+| --- | --- | --- | --- | --- |
+| Browse public directory | Yes | Yes | Yes | Yes |
+| Create booking | Yes | No | No | On behalf of customer |
+| Accept/decline job | No | Own jobs | Assign to staff | Override |
+| See customer phone | After acceptance | After acceptance | After acceptance | Always |
+| Edit own profile | Yes | Yes | Yes (shop and staff) | Any |
+| Set prices | No | Within admin limits | Within admin limits | Sets limits |
+| Approve technicians | No | No | Approves own staff docs (platform still verifies) | Final approval |
+| View finance | Own | Own | Shop | All |
+| Moderate reviews/disputes | No | No | No | Yes |
+
+Use Firebase custom claims (or a `role` field plus security rules) and protect every route and every database path by role.
+
+## 5. Feature modules (nothing skipped)
+
+**A. Discovery and trust**
+
+- Search by service, area, keyword; filters; sort by rating, distance, price, response time
+- Technician/shop cards and profiles: photo, bio, years of experience, skills, services with prices, service areas, jobs completed, rating breakdown, reviews with photos, response time, certifications, portfolio gallery, Verified badge, availability, languages
+- Save/favorite, share profile link, compare up to 3 technicians, report profile
+- Service pages with standard price lists and FAQs; area pages; fix guides with SEO
+
+**B. Booking**
+
+- Wizard: choose service, pick appliance and brand, describe problem, upload photos/video, address with map pin, choose Instant or Scheduled slot, choose Direct (pick a technician) or Auto, see price estimate, apply coupon, choose payment method, confirm
+- Visit fee shown upfront, final price after on-site quote
+- Reschedule and cancel with a clear policy (free before assignment, fee after technician is en route)
+- Repeat last booking in one tap
+
+**C. Dispatch** (section 7)
+
+**D. Job execution**
+
+- Status steps: Assigned, En route, Arrived, Diagnosing, Quote sent, Quote approved, In progress, Completed
+- Start OTP and finish OTP, before/after photos, parts added with price, customer approves quote and extras in-app
+- Live status and ETA for the customer, masked call and in-app chat
+
+**E. Payments and billing** (section 8)
+
+**F. Reviews and quality**
+
+- Two-way ratings, review tags (On time, Polite, Clean work, Fair price), photo reviews, technician reply, admin moderation
+- Technician tiers (Bronze, Silver, Gold) from rating, completion and acceptance rate; badges and training
+
+**G. Warranty and support**
+
+- Warranty period per service; one-tap warranty claim creates a free revisit
+- Support tickets with categories, disputes with evidence upload, refund workflow
+
+**H. Retention and growth**
+
+- Referral codes, coupons, wallet credits, loyalty points
+- AMC plans (for example yearly AC servicing) with reminders
+- My Appliances: store brand, model, install date, last service, next service due; auto reminders
+- Corporate/B2B accounts later
+
+**I. Communication**
+
+- In-app notifications, push, SMS for OTP and critical alerts, email receipts, WhatsApp share links
+- Bangla and English everywhere
+
+**J. Admin and business**
+
+- Live board, analytics (bookings, conversion, acceptance rate, time to assign, revenue, commission, repeat rate, top areas, cancellations), CMS, audit log, configurable commission and radius, surge toggle
+
+## 6. Data model (Firestore collections)
+
+```
+users/{uid}            { name, phone, email, role, language, photoURL, status, createdAt, walletBalance, referralCode, referredBy }
+addresses/{id}         { userId, label, line, area, lat, lng, notes }
+areas/{id}             { name, nameBn, lat, lng, isActive }
+services/{id}          { name, nameBn, category, icon, description, basePrice, visitFee, warrantyDays, slaMinutes, faqs[], isActive }
+technicians/{uid}      { shopId?, bio, experienceYears, skills[], serviceIds[], areaIds[], location(lat,lng,geohash), isOnline, isVerified, verificationStatus, docs{nidURL,photoURL,certURLs[]}, rating, ratingCount, jobsCompleted, acceptanceRate, completionRate, tier, badges[], priceOverrides{}, bankInfo{method,number}, languages[] }
+shops/{id}             { ownerId, name, logo, cover, about, areaIds[], address, tradeLicenseURL, isVerified, rating, ratingCount, staffIds[], serviceIds[], commissionRate }
+bookings/{id}          { customerId, technicianId?, shopId?, serviceId, applianceId?, problem, photos[], address{}, mode(direct|auto), type(instant|scheduled), scheduledAt, status, timeline[{status,at,by}], pricing{visitFee,labor,parts[],discount,tax,total}, payment{method,status}, otpStart, otpEnd, createdAt, dispatch{wave,currentOffers[],expiresAt} }
+dispatchOffers/{id}    { bookingId, technicianId, wave, sentAt, expiresAt, status(pending|accepted|declined|expired) }
+quotes/{id}            { bookingId, items[], total, status(sent|approved|rejected) }
+payments/{id}          { bookingId, method, amount, commission, status, trxId, createdAt }
+invoices/{id}          { bookingId, number, items[], subtotal, discount, tax, total, pdfURL }
+payouts/{id}           { payeeId, payeeType(technician|shop), period, amount, status, method }
+reviews/{id}           { bookingId, customerId, technicianId, rating, tags[], comment, photos[], reply, status }
+messages/{bookingId}/items/{id} { senderId, text, imageURL, at }
+appliances/{id}        { userId, type, brand, model, installDate, lastServiceAt, nextServiceAt }
+plans/{id}, subscriptions/{id}   AMC plans and customer subscriptions
+coupons/{id}           { code, type, value, minOrder, expiresAt, usageLimit, usedCount }
+warrantyClaims/{id}    { bookingId, reason, photos[], status }
+tickets/{id}           { userId, bookingId?, category, messages[], status }
+guides/{id}            { title, slug, category, areaId?, excerpt, body, cover, readMinutes, publishedAt, status }
+notifications/{id}     { userId, title, body, type, link, read, at }
+auditLogs/{id}         { actorId, action, target, meta, at }
+settings/platform      { commissionRate, searchRadiusKm, offerTimeoutSec, maxWaves, cancellationRules, taxRate }
+```
+
+## 7. Booking and dispatch logic
+
+**Status flow** `CREATED > SEARCHING > ASSIGNED > EN_ROUTE > ARRIVED > DIAGNOSING > QUOTE_SENT > QUOTE_APPROVED > IN_PROGRESS > COMPLETED > PAID > REVIEWED` Side exits: `CANCELLED`, `NO_TECH_FOUND`, `DISPUTED`, `WARRANTY_REVISIT`. Allow only valid transitions, in one service function.
+
+**Direct booking:** one offer goes to the chosen technician (or shop). It expires after a set time (for example 15 minutes for scheduled jobs). If declined or expired, tell the customer and suggest similar technicians or switch to auto dispatch.
+
+**Instant dispatch**
+
+1. Find technicians who are online, verified, offer that service, cover the area, are within 5 km, and have no overlapping job.
+2. Score: proximity 35%, rating 25%, acceptance rate 15%, completion rate 10%, skill match 10%, fairness boost 5%.
+3. Send offers to the top 1-3 (wave 1) with a 60-90 second timer. Create `dispatchOffers` records.
+4. First accept wins (use a transaction so two technicians cannot both win). Cancel the other offers.
+5. No accept: next wave, then widen the radius to 8 km. After the max waves, status `NO_TECH_FOUND` and alert admin for manual assign.
+6. A technician who ignores many offers loses ranking; a technician who cancels after accepting is penalized.
+
+**Shops:** a request to a shop goes to the shop owner (or an assigned dispatcher), who assigns a staff technician. If not assigned within the time limit, it returns to the open pool.
+
+## 8. Billing, pricing and payments
+
+- **Price structure:** visit/diagnosis fee, labor, parts, discount, tax (if applicable), total. Admin sets min and max price per service; technicians stay inside the range.
+- **Quote flow:** technician diagnoses, sends an itemized quote, customer approves in-app. Extra work after approval needs a new approval.
+- **Payments:** Cash on Delivery, bKash, Nagad, card (via an aggregator such as SSLCommerz), wallet. Mark COD jobs as collected by the technician and settle commission from the technician wallet.
+- **Commission:** configurable globally and per shop/technician (default 15-25%).
+- **Invoices:** auto-generated numbered invoice (PDF) per job, emailed and downloadable; shop and technician earning statements.
+- **Payouts:** weekly or on-demand to bKash/Nagad/bank, with minimum balance and admin approval.
+- **Refunds and credits:** admin refund workflow, partial refunds, wallet credit.
+- **Coupons:** percentage, fixed, first-booking, referral; limits and expiry.
+- **Reports:** daily cash reconciliation, commission report, outstanding COD balances.
+
+## 9. Google Calendar and notifications
+
+**Google Calendar (do it in two stages)**
+
+1. **MVP (no API needed):** on booking confirmation show 'Add to Google Calendar' using the Google Calendar event URL template, plus an `.ics` download for Apple/Outlook.
+2. **V2 (Google Calendar API with OAuth):** let customers and technicians connect their Google account; create/update/delete the event automatically when a booking is confirmed, rescheduled or cancelled; technicians' availability can read busy times so the dispatcher avoids conflicts. Store tokens server-side only (Cloud Functions), never in the browser.
+
+**Notifications**
+
+- Customer: request received, technician assigned, en route (ETA), arrived, quote ready, job complete, payment receipt, review request, service reminders
+- Technician: new offer (with countdown), job reminders, payout sent, verification updates
+- Admin: no technician found, dispute opened, verification waiting
+- Channels: in-app, web push (FCM), SMS (OTP and critical), email receipts. Let users set preferences.
+
+## 10. Security, privacy and quality
+
+- Firestore Security Rules: users read/write only their own data; technicians read only offers addressed to them; customers read only their own bookings; admin by custom claim; no client can change `role`, `rating`, `commission` or payment status.
+- Hide the customer's phone and exact address from technicians until the job is accepted; mask calls.
+- Validate all inputs; rate-limit OTP and booking creation; limit upload size and file types.
+- Store API keys and payment secrets only in Cloud Functions/server environment variables.
+- Audit log every admin action; soft-delete instead of hard-delete.
+- Privacy Policy, Terms, cookie notice, data export/delete request.
+- Performance: image compression, lazy loading, pagination, skeletons. SEO: meta tags, sitemap, clean URLs for service, area and technician pages.
+
+## 11. Seed data for the prototype
+
+- **Services:** AC Repair and Servicing, AC Installation, AC Gas Refill, Refrigerator Repair, Washing Machine Repair, TV Repair, Microwave and Oven, Water Purifier and Filter, Geyser/Water Heater, Wifi and Router Setup, CCTV and Networking, Plumbing, Electrical Work, Generator/IPS/UPS/Stabilizer, Fan and Exhaust, Carpentry, Painting
+- **Areas:** Dhanmondi, Mirpur, Uttara, Gulshan, Banani, Mohammadpur, Badda, Bashundhara, Malibagh, Rampura, Khilgaon, Motijheel, Farmgate, Tejgaon, Lalmatia, Jatrabari, Shyamoli, Mohakhali
+- **Demo data:** 30 technicians, 6 shops, 60 reviews, 40 bookings in different statuses, 10 fix guides, 5 coupons, demo logins for each of the four roles
+
+## 12. Step-by-step build in Google AI Studio (copy-paste prompts)
+
+**Method:** Open AI Studio, start a new Build app. Paste Prompt 0, then do one prompt at a time. After each, test in the preview, fix bugs by describing them precisely, and use version history to roll back if something breaks. Attach the Listora screenshots in Prompt 1.
+
+### Prompt 0: master context (paste first, keep in the conversation)
+
+```
+You are a senior full-stack engineer and product designer. We are building HomeFix, a home repair marketplace and directory web app for Dhaka, Bangladesh. Customers browse technicians and shops, see ratings and prices, and book services for home appliances and home fixes (AC, refrigerator, washing machine, TV, wifi/router, plumbing, electrical and more). Bookings either go directly to a chosen technician or are auto-dispatched to nearby technicians.
+
+Stack: React + TypeScript + Tailwind, React Router, Firebase (Auth with phone OTP, Firestore, Storage). Mobile-first and responsive. English and Bangla (i18n, Hind Siliguri font). Currency BDT (৳). Four roles: customer, technician, shop, admin, each with a dashboard at /dashboard/<role>.
+
+Rules: reusable components; role-protected routes; loading, empty and error states everywhere; form validation; no hard-coded secrets; keep all data access in a services layer so the backend can be swapped later; seed demo data; accessible UI. First reply with a short plan, then build only what I ask for in each step. Do not remove existing features when adding new ones.
+```
+
+### Prompt 1: design system and public website (attach Listora screenshots)
+
+```
+Build the design system and the public website. Match the layout and visual style of the attached Listora directory screenshots, but use my brand: background #FAF8F5, ink #14110F, primary orange #F2542D, secondary green #0F5132, sand #F3E9DC, star #F5A524; fonts Plus Jakarta Sans and Hind Siliguri; 16-24px rounded cards, pill buttons and chips, soft shadows.
+
+Pages: Home, Explore Experts, Services, Service detail, Areas, Area detail, Technician profile, Shop profile, Fix Guides (list and article), How it works, Pricing/Rate card, About, Contact, FAQ, Join as Technician, Register a Shop, Privacy, Terms, Warranty policy, 404.
+
+Home sections in order: sticky navbar (Find Experts, Services, Areas, Fix Guides, For Technicians and Shops, Join as Technician, language switch, Login), hero with LIVE badge and stats, search bar (Service + Area + Search) with popular chips, trust row (Verified Technicians, Upfront Pricing, Real Reviews, Service Warranty), Explore by Service grid with technician counts, Featured Technicians cards (specialty, name, rating and count, price level, area, tagline), How it works (3 steps), Latest Fix Guides, stats row, CTA banner for technicians and shops, footer with columns, newsletter and legal links.
+
+Explore page: filters (service, area, rating, price, availability, verified, individual or shop), sort, grid/list toggle, pagination. Technician profile: photo, badges, bio, services with prices, areas, rating breakdown, reviews, portfolio, availability, Book Now and Save buttons. Use realistic Dhaka demo data for now.
+```
+
+### Prompt 2: auth, roles, database
+
+```
+Add Firebase. Implement phone OTP login and registration with role selection (customer, technician, shop owner), a users collection with a role field, role-based route guards, and role-based dashboard redirects. Create Firestore collections and TypeScript types from this schema: [paste section 6 of the blueprint]. Create a services layer for all reads and writes. Write Firestore Security Rules so users can only access their own data, only admins can change roles, ratings, commission and payment status, and technicians only see offers addressed to them. Add a seed script that creates the demo data from this list: [paste section 11] and demo accounts for all four roles.
+```
+
+### Prompt 3: service catalog and live directory
+
+```
+Replace demo data on the public pages with live Firestore data: services, areas, technicians, shops, reviews, guides. Make search and all filters work, with pagination and URL query params. Show a technician count per service and area. Add save/favorite (for logged-in customers), share link, compare up to 3 technicians, and report profile.
+```
+
+### Prompt 4: booking flow
+
+```
+Build the customer booking wizard: choose service, appliance and brand, describe the problem, upload photos, choose or add an address with a map pin, choose Instant or Scheduled slot, choose Direct (a specific technician or shop, when started from a profile) or Auto dispatch, show price estimate and visit fee, apply coupon, choose payment method (Cash on Delivery and a mock online payment), review and confirm. Create the booking with status timeline, generate start and finish OTPs, and show a confirmation screen with a live status page. Add reschedule and cancel with the cancellation rules from settings.
+```
+
+### Prompt 5: technician dashboard
+
+```
+Build the technician dashboard: onboarding wizard (profile, skills, services and prices within admin limits, areas, documents upload), verification status, Online/Offline toggle, New Requests with a countdown and accept/decline, Active Job screen (status steps, navigation link to the address, OTP start and finish, before/after photos, itemized quote builder, add parts), Schedule calendar, Job History, Earnings and Payouts, Reviews, Profile and Portfolio editor, Training and Badges, Notifications. Mobile-first with big touch targets.
+```
+
+### Prompt 6: dispatch and reassign (server logic)
+
+```
+Implement dispatch with Firebase Cloud Functions. Direct bookings create one offer for the chosen technician or shop. Auto bookings find eligible technicians (online, verified, offers the service, covers the area, within the radius, no overlapping job), score them (proximity 35%, rating 25%, acceptance 15%, completion 10%, skill match 10%, fairness 5%), and send offers in waves of up to 3 with a timeout from settings. Use a transaction so only the first accept wins and other offers are cancelled. On timeout, move to the next wave, then widen the radius, then mark NO_TECH_FOUND and notify admin. Use Cloud Tasks or a scheduled function for timeouts. Enforce valid status transitions in one function. Write clear comments and tell me what to deploy and how to test.
+```
+
+### Prompt 7: customer dashboard
+
+```
+Build the customer dashboard: Overview, My Requests with real-time status, Request detail (timeline, technician info, live status, chat, masked call button, quote approval, invoice), Saved Technicians, Addresses, Payments and Invoices, Wallet and Credits, Coupons and Referrals, My Appliances with next-service reminders, Service Plans, Warranty Claims, Reviews, Notifications, Support Tickets, Settings (language, notifications, calendar connection).
+```
+
+### Prompt 8: shop dashboard
+
+```
+Build the shop dashboard: Overview, public Shop Profile editor, Staff management (invite technicians, approve, suspend), Incoming Requests with assign-to-staff, Live Jobs board, Calendar, Services and Rate Card, Parts Inventory, Earnings, Commission and Payouts, Invoices, Reviews, Reports, Documents (trade license), Settings. A shop request not assigned within the time limit returns to the open dispatch pool.
+```
+
+### Prompt 9: admin dashboard
+
+```
+Build the admin dashboard: KPI overview, Live Dispatch Board (list and map) with manual assign, Bookings, Customers, Technicians, Shops, Verification Queue (approve/reject with reason), Services and Pricing manager, Areas manager, Commission and platform settings, Payments and Refunds, Payouts, Coupons and Campaigns, Reviews moderation, Disputes and Tickets, Warranty Claims, Fix Guides CMS, Homepage banners, Broadcast notifications, Reports and Analytics (bookings, conversion, acceptance rate, time to assign, revenue, commission, repeat rate, top areas, cancellations), Audit Log, Staff accounts and roles.
+```
+
+### Prompt 10: billing, payments, invoices
+
+```
+Implement billing: itemized pricing (visit fee, labor, parts, discount, tax), quote and approval flow, coupons, wallet, Cash on Delivery settlement against technician wallet, commission calculation from settings, numbered PDF invoices, technician and shop earning statements, payout requests with admin approval, refunds and credits. Prepare a payment gateway adapter interface with a mock provider now, so bKash/Nagad/SSLCommerz can be plugged in later by a Cloud Function.
+```
+
+### Prompt 11: calendar, notifications, reviews, chat
+
+```
+Add 'Add to Google Calendar' links and .ics download on confirmed bookings. Add in-app notifications, web push (FCM) and email/SMS hooks via Cloud Functions with templates for every event. Add two-way reviews with tags, photos, technician reply and moderation. Add real-time in-job chat between customer and technician. Then add the optional Google Calendar API integration with OAuth for customers and technicians, with tokens stored server-side only.
+```
+
+### Prompt 12: Bangla, SEO, polish
+
+```
+Complete English and Bangla translations for every screen with a language switcher that remembers the choice. Add SEO meta tags, Open Graph tags, sitemap and clean URLs for service, area, technician and guide pages. Add skeleton loaders, empty states, error boundaries, toasts, accessibility fixes, image optimization, and a PWA manifest with service worker so technicians can install it on their phones.
+```
+
+### Prompt 13: review and harden
+
+```
+Review the whole app like a senior engineer. List bugs, missing states, security rule gaps, and places where the client can change data it should not. Fix them. Then write a testing checklist and a deployment guide (Firebase Hosting or Cloud Run, environment variables, Cloud Functions deploy).
+```
+
+## 13. Testing and launch checklist
+
+**Test with real people before launch**
+
+- Customer books direct and auto; technician accepts, declines, ignores (timeout); reassign works; admin manual assign works
+- Two technicians accept at the same instant: only one wins
+- Cancel at each status; reschedule; warranty claim; refund; coupon limits
+- OTP start/finish cannot be bypassed; phone and address stay hidden before accept
+- Try to read or edit another user's data (should fail)
+- Slow mobile network and low-end Android devices
+
+**Launch checklist**
+
+- Real phone OTP and SMS gateway, bKash/Nagad/SSLCommerz approval
+- Business registration and trade license, Terms, Privacy, Refund and Warranty policies live
+- Hire or train a small support/ops team; prepare technician onboarding and a manual dispatch fallback
+- Seed 30-50 verified technicians in 2-3 areas before taking public orders
+- Monitoring (error tracking), backups, daily export, budget alerts on Firebase/Google Cloud
+
+## 14. Suggested order of work
+
+1. Prompts 0-3: public site and live directory (you can already show this to technicians and early customers)
+2. Prompts 4-5 and 7: booking and the two main dashboards
+3. Prompt 6: dispatch on the server
+4. Prompts 9 and 8: admin, then shop
+5. Prompts 10-13: billing, calendar and notifications, Bangla, hardening
